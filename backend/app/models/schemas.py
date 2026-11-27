@@ -118,8 +118,8 @@ class ProdutoCreate(BaseModel):
     codigo: str
     descricao: str
     familia: Optional[str] = None
-    # Linha comercial (URO / VASCULAR / REALCLOSURE). Em branco cai no fallback
-    # por família — ver app/services/linha_produto.py.
+    # Linha comercial (URO / VASCULAR / REALCLOSURE / BIO). Em branco cai no
+    # fallback por família — ver app/services/linha_produto.py.
     linha: Optional[str] = None
     unidade: str = "UN"
 
@@ -128,9 +128,14 @@ class ProdutoCreate(BaseModel):
     def _valida_linha(cls, v: Optional[str]) -> Optional[str]:
         if v in (None, ""):
             return None
+        # A lista sai de `linha_produto` para não existirem duas verdades sobre
+        # quais linhas existem. BIO entra: produto da Biomedical faturado pela
+        # MSB, que conta no faturamento e não tem meta.
+        from app.services import linha_produto
+        validas = tuple(linha_produto.LINHAS) + (linha_produto.LINHA_BIO,)
         v = v.strip().upper()
-        if v not in ("URO", "VASCULAR", "REALCLOSURE"):
-            raise ValueError("Linha deve ser URO, VASCULAR ou REALCLOSURE.")
+        if v not in validas:
+            raise ValueError("Linha deve ser %s." % ", ".join(validas))
         return v
 
 

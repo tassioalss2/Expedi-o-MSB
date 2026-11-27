@@ -51,6 +51,10 @@ export function Cadastros() {
     { value: 'URO', label: 'Urologia' },
     { value: 'VASCULAR', label: 'Vascular' },
     { value: 'REALCLOSURE', label: 'Realclosure' },
+    // Produto da Biomedical que a MSB fatura: conta no faturamento e não entra
+    // em meta nenhuma. Precisa estar aqui, ou cadastrar um item desses obriga
+    // a escolher uma das três — e a venda volta para a meta de quem não vendeu.
+    { value: 'BIO', label: 'Bio (sem meta)' },
   ]
 
   // Setores do motivo: os 4 padrões + os que já foram cadastrados via "Outro".
