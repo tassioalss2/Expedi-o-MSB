@@ -1106,7 +1106,16 @@ def dashboard_financeiro(
         # pode haver DEVOLUÇÃO dela: a nota de entrada vem do espelho e não
         # depende de OV nenhuma. Zerar as duas por simetria esconderia uma.
         dev_transfer = _resumo(_espelho_devolucoes(transfer=True))
+        # Sem OV faturada também pode haver VENDA de transfer price nascida no
+        # D365 — e num período curto esse é o caso comum, não a exceção.
+        ct = notas_d365_service.complemento_do_periodo(
+            inicio.isoformat(), fim.isoformat(), transfer=True)
         vazio_transfer = _resumo([])
+        if ct["qtd"]:
+            vazio_transfer = {**vazio_transfer, "total_nf": ct["valor"],
+                              "total_produtos": ct["valor"],
+                              "faturamento_sem_frete": ct["valor"],
+                              "qtd_nfs": ct["qtd"]}
         return {
             "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},
             # Topo é o BRUTO, como no caminho normal: o líquido tem chave própria.
@@ -1165,6 +1174,31 @@ def dashboard_financeiro(
             alvo["faturamento_sem_frete"] = round(
                 alvo["faturamento_sem_frete"] + comp["valor"], 2)
             alvo["qtd_nfs"] += comp["qtd"]
+
+    # O transfer price tem o mesmo híbrido, e faltava: `transfer` acima sai só
+    # dos PEDIDOS, e a venda para a Biomedical também nasce direto no D365.
+    # Em novembro/2026 isso escondia R$ 285.341,50 em 3 notas — esta tela dizia
+    # 1 NF e R$ 22.500,00 enquanto o Faturamento conferido dizia 4 NF e
+    # R$ 307.841,50, para a mesma pergunta e o mesmo mês.
+    #
+    # Não entra em `total`: transfer price fica fora do faturamento, aqui como
+    # em todo o resto do app. Entra no balde dele, que é o que a tela mostra.
+    comp_transfer = notas_d365_service.complemento_do_periodo(
+        inicio.isoformat(), fim.isoformat(), transfer=True)
+    #
+    # `total` entra junto porque ele é "Vendas + Transfer", e é assim que a
+    # tela o chama. Deixar o transfer fora dele faria o rodapé do card somar
+    # 1.469.410,35 + 307.841,50 e mostrar 1.491.910,35 — e o indicador de
+    # "quanto do faturamento é transfer" dividir por um total que não contém
+    # o transfer inteiro.
+    if comp_transfer["qtd"]:
+        for alvo in (resumo_transfer, total):
+            alvo["total_nf"] = round(alvo["total_nf"] + comp_transfer["valor"], 2)
+            alvo["total_produtos"] = round(
+                alvo["total_produtos"] + comp_transfer["valor"], 2)
+            alvo["faturamento_sem_frete"] = round(
+                alvo["faturamento_sem_frete"] + comp_transfer["valor"], 2)
+            alvo["qtd_nfs"] += comp_transfer["qtd"]
 
     return {
         "periodo": {"inicio": inicio.isoformat(), "fim": fim.isoformat()},

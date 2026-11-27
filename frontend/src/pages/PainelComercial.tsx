@@ -575,11 +575,26 @@ export function PainelComercial() {
                   <span className="block text-[11px] text-gray-400">
                     bruto R$ {Number(financeiro.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     {(financeiro.devolucoes?.qtd_nfs || 0) + (financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0 && (
-                      <span className="text-rose-600">
+                      <span className="text-rose-600"
+                        title={(financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0
+                          ? `Devolução de venda: ${fmtR$(Math.abs(Number(financeiro.devolucoes?.faturamento_sem_frete || 0)))}`
+                            + ` em ${financeiro.devolucoes?.qtd_nfs} NF. Devolução de transfer price: `
+                            + `${fmtR$(Math.abs(Number(financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)))}`
+                            + ` em ${financeiro.devolucoes_transfer?.qtd_nfs} NF.`
+                          : undefined}>
                         {' '}− {Math.abs(
                           Number(financeiro.devolucoes?.faturamento_sem_frete || 0)
                           + Number(financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)
                         ).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} devolvido
+                        {/* Sem esta marca a soma das duas devoluções parecia
+                            uma só, e a do transfer price — que não saiu de
+                            venda nenhuma — passava por devolução de venda. */}
+                        {(financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0 && (
+                          <span className="text-gray-400">
+                            {' '}(inclui {fmtR$(Math.abs(Number(
+                              financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)))} de transfer)
+                          </span>
+                        )}
                       </span>
                     )}
                   </span>

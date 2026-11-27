@@ -1477,8 +1477,14 @@ def devolucoes_do_periodo(ini: str, fim: str, transfer: bool = False) -> dict:
     }
 
 
-def complemento_do_periodo(ini: str, fim: str) -> dict:
+def complemento_do_periodo(ini: str, fim: str, transfer: bool = False) -> dict:
     """As notas do espelho que NÃO têm OV no app — e só elas.
+
+    `transfer=True` devolve o OUTRO lado: a venda PARA a Biomedical que não
+    passou pelo app. Ela também não é faturamento, e por isso sai daqui por
+    padrão — mas precisa de um caminho, senão some. Em novembro/2026 sumiam
+    R$ 285.341,50 em 3 notas: o Painel Comercial montava o balde do transfer
+    só com OV, e essas três nasceram no D365.
 
     É o modelo híbrido que o Tássio pediu (14/10/2026), e ele vem do desenho da
     operação, não de preferência de ninguém:
@@ -1506,7 +1512,7 @@ def complemento_do_periodo(ini: str, fim: str) -> dict:
 
     notas = [n for n in notas
              if _vale_como_faturamento(n)
-             and not eh_transfer_price(n.get("cliente_nome"))
+             and eh_transfer_price(n.get("cliente_nome")) == transfer
              # Tipo EXPLÍCITO, não o default: `conta_faturamento(None)` trata
              # nulo como venda normal — regra boa para a OV antiga do app, que
              # nasceu antes do campo existir, e perigosa aqui. Com o export sem
