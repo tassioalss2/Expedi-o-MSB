@@ -18,9 +18,25 @@ em `metas_faturamento`.
 """
 from typing import Optional
 
+# As linhas que TÊM META. É o que o comercial é cobrado para entregar, e por
+# isso a tupla é usada para montar e comparar meta — não para listar tudo que
+# existe. Ver BIO logo abaixo.
 LINHAS = ("URO", "VASCULAR", "REALCLOSURE")
 
-LINHA_LABEL = {"URO": "Urologia", "VASCULAR": "Vascular", "REALCLOSURE": "Realclosure"}
+# Venda da Biomedical faturada pela MSB: entra no faturamento total e NÃO entra
+# em meta nenhuma. Fica fora de `LINHAS` de propósito — é essa ausência que a
+# mantém fora da cobrança, sem precisar de exceção espalhada pelo app.
+#
+# Não confundir com `transfer_price`, que é venda PARA a Biomedical e fica fora
+# do faturamento inteiro. Aqui a venda é da Bio, o cliente é de mercado e a nota
+# é nossa: o dinheiro é da MSB, a meta é de ninguém.
+#
+# Também não confundir com o sufixo `_BIO` (`com_bio`), que marca quem VENDEU
+# um produto nosso. Aqui o produto é que é da Bio.
+LINHA_BIO = "BIO"
+
+LINHA_LABEL = {"URO": "Urologia", "VASCULAR": "Vascular",
+               "REALCLOSURE": "Realclosure", LINHA_BIO: "Bio (sem meta)"}
 
 # Mapa unificado dos dois antigos + as famílias que só aparecem no export do
 # D365. Serve de fallback e de semente para o backfill do campo produtos.linha.
@@ -42,10 +58,6 @@ FAMILIA_LINHA = {
     "CAMERA DE DRENAGEM": "VASCULAR",
     "CATETER ARTERIAL": "VASCULAR",
     "CATETER BALAO PTA": "VASCULAR",
-    # Produto da Spectrumedics que entrou pela venda direta da Bio (OV017355).
-    # A familia diz a LINHA e so isso: que a venda foi da Bio quem responde e
-    # `pedidos.venda_bio`, e e o que a separa da meta da Vascular.
-    "CATETER SONICO": "VASCULAR",
     "CATETER DIAGNOSTICO": "VASCULAR",
     "CATETER EMBOLECTOMIA": "VASCULAR",
     "CATETER LACO SNARE": "VASCULAR",
@@ -61,6 +73,15 @@ FAMILIA_LINHA = {
     # ── Realclosure (linha própria, meta própria) ─────────────────────────────
     "REALCLOSURE": "REALCLOSURE",
     "CATETER REALCLOSURE": "REALCLOSURE",
+
+    # ── Bio: produto da Biomedical, nota da MSB, meta de ninguém ──────────────
+    # O cateter sônico estava mapeado em VASCULAR, e o que o tirava da meta era
+    # `pedidos.venda_bio` — um sinalizador de OV. Nota que nasce no D365 e não
+    # passa pelo app não tem OV para marcar, então R$ 135.000 de novembro/2026
+    # (NFs 21651 e 21684) entraram na meta da Vascular sem ninguém ver. Pelo
+    # produto não há essa brecha: a nota não precisa existir aqui.
+    "CATETER SONICO": LINHA_BIO,
+    "STENT FARMACOLOGICO": LINHA_BIO,
 }
 
 
@@ -114,8 +135,12 @@ SUFIXO_BIO = "_BIO"
 
 
 def com_bio(linha: Optional[str], bio: bool = False) -> Optional[str]:
-    """Chave da linha para o faturamento, marcada quando a venda e da Bio."""
-    if not linha or not bio:
+    """Chave da linha para o faturamento, marcada quando a venda e da Bio.
+
+    Linha que JA e da Bio nao recebe o sufixo: "BIO_BIO" nao e lugar nenhum, e
+    uma OV da Bio com produto da Bio (OV017355, cateter sonico) cairia nele.
+    """
+    if not linha or not bio or linha == LINHA_BIO:
         return linha
     return linha + SUFIXO_BIO
 

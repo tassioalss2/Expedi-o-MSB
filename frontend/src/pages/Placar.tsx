@@ -343,6 +343,18 @@ export default function Placar() {
               já contadas nas linhas acima, porque o item vendido por licitação pertence a uma delas.
             </p>
           )}
+          {/* A Bio é o contrário da licitação: NÃO está nas barras acima, mas
+              está no total lá em cima. Sem esta linha a parede mostraria três
+              barras que não fecham com o número gigante, e quem passasse no
+              corredor concluiria que uma delas está errada. */}
+          {Number(barra?.bio?.valor || 0) > 0 && (
+            <p className="mt-2 text-sm text-white/40">
+              Outros <strong className="text-white/70">{milhar(Number(barra!.bio!.valor))}</strong> em{' '}
+              {barra!.bio!.nfs} nota(s) são venda da <strong className="text-white/70">Biomedical</strong>{' '}
+              faturada pela MSB — contam no total, e em nenhuma das linhas acima, porque não há
+              meta para elas.
+            </p>
+          )}
         </div>
       </div>
 

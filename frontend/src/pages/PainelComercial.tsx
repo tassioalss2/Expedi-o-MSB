@@ -912,7 +912,13 @@ export function PainelComercial() {
           // Vendas fechadas pela Biomedical: a NF é nossa e a receita é real,
           // mas quem vendeu não foi o comercial da linha. Ficam abaixo das
           // metas, somadas à parte — ainda sem meta própria, só acompanhadas.
-          const daBio = vendasCanal.filter(c => c.canal.endsWith('_BIO') && c.valor > 0)
+          // Duas formas de ser da Bio, e as duas caem aqui. O sufixo `_BIO` é
+          // produto NOSSO que a Bio vendeu (Vascular - Bio). A chave `BIO` seca
+          // é produto DELA faturado por nós — stent farmacológico, cateter
+          // sônico —, que não pertence a nenhuma das três linhas. Sem o segundo
+          // caso, a linha existia no backend e não aparecia nesta tela.
+          const daBio = vendasCanal.filter(
+            c => (c.canal === 'BIO' || c.canal.endsWith('_BIO')) && c.valor > 0)
           const totalBio = daBio.reduce((a, c) => a + c.valor, 0)
           // Onde o canal digitado discorda dos itens — quanto a meta mudou de lugar.
           const digitadoDe = (k: string) => vendasDigitado.find(c => c.canal === k)?.valor || 0

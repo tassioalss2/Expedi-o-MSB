@@ -163,10 +163,40 @@ def barra_meta() -> dict:
             "eh_dia_util": hoje.weekday() < 5,
         }
 
+    # Quanto do realizado é venda da Bio faturada pela MSB. Ela CONTA no
+    # realizado — é faturamento da MSB —, mas a meta do topo é a soma das metas
+    # de Vascular, Uro e RealClosure, e a Bio não está em nenhuma das três. Sem
+    # este número a barra diria 56,5% sem dizer que 12% daquilo veio de fora do
+    # que foi pactuado com as equipes.
+    #
+    # Consulta estreita de propósito: `vendas_por_canal` responde isto melhor
+    # (rateia OV item a item) e leva 8,8 s — proibitivo numa barra que roda em
+    # toda navegação, onde esta leva 0,2 s. O preço é o alcance: conta a venda
+    # da Bio que chega pelo espelho, sem OV, que é como ela chega hoje. OV com
+    # produto da Bio entraria no realizado e não apareceria nesta marca; o
+    # Painel Comercial, esse sim, mostra a linha inteira sempre.
+    bio_valor, bio_nfs = 0.0, 0
+    try:
+        from app.services import linha_produto
+        notas_bio = get_service_db().table("notas_d365").select(
+            "numero, valor_total, pedido_id, tipo_operacao, status"
+        ).eq("linha", linha_produto.LINHA_BIO)\
+         .gte("data_documento", inicio.isoformat())\
+         .lte("data_documento", hoje.isoformat()).execute().data or []
+        vivas = [n for n in notas_bio
+                 if not n.get("pedido_id")
+                 and not str(n.get("status") or "").upper().startswith("CANCEL")]
+        bio_valor = round(sum(float(n.get("valor_total") or 0) for n in vivas), 2)
+        bio_nfs = len(vivas)
+    except Exception as exc:                       # a barra não cai por isso
+        print("fatia bio indisponivel: %s" % str(exc)[:140])
+
     return {
         "competencia": competencia,
         # Já líquido de devoluções — é o que vale para a meta.
         "realizado": round(realizado, 2),
+        # Dentro do realizado, e sem meta nenhuma.
+        "bio": {"valor": bio_valor, "nfs": bio_nfs},
         "meta": valor_meta,
         "pct": pct,
         "falta": falta,

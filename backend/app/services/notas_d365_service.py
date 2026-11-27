@@ -1116,9 +1116,15 @@ def ajustar_linha(nota_id: str, linha: Optional[str]) -> dict:
     um Uro ou um RealClosure, a correção é aqui e vale só para esta nota — não
     vira regra, porque a exceção não é o caso.
     """
+    from app.services import linha_produto
+    # BIO entra aqui porque é um destino legítimo de correção: produto da
+    # Biomedical faturado pela MSB, que conta no total e em meta nenhuma. A
+    # lista sai de `linha_produto` para não haver duas verdades sobre quais
+    # linhas existem — a validação ficou para trás uma vez e custou uma hora.
+    validas = tuple(linha_produto.LINHAS) + (linha_produto.LINHA_BIO,)
     valor = (linha or "").strip().upper() or None
-    if valor and valor not in ("URO", "VASCULAR", "REALCLOSURE"):
-        raise ValueError("Linha inválida: use URO, VASCULAR ou REALCLOSURE.")
+    if valor and valor not in validas:
+        raise ValueError("Linha inválida: use %s." % ", ".join(validas))
     db = get_service_db()
     r = db.table("notas_d365").update({
         "linha": valor, "linha_ajustada": True,

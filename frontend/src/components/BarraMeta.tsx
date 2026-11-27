@@ -38,6 +38,10 @@ interface BarraMetaResp {
   /** `realizado` já é líquido disto. Aqui fica a conta, para a faixa poder
    *  explicar o desconto sem gastar espaço mostrando dois valores. */
   devolucoes?: { qtd: number; valor: number; bruto: number }
+  /** Venda da Bio faturada pela MSB: está DENTRO de `realizado`, e fora das
+   *  três metas que somadas formam `meta`. A faixa mostra para que o
+   *  percentual não esconda de onde veio. */
+  bio?: { valor: number; nfs: number }
 }
 
 const fmtR$ = (v: number) =>
@@ -126,6 +130,18 @@ export function BarraMeta() {
           {fmtR$(data.realizado)} / {fmtR$(data.meta)}
           {!!data.devolucoes?.valor && <span className="text-rose-200"> líq.</span>}
         </span>
+
+        {/* A fatia da Bio. Aparece só quando existe — num mês sem venda da Bio
+            a faixa não ganha ruído. Fica depois dos valores e some junto com
+            eles quando a tela aperta: é contexto, não o número principal. */}
+        {!!data.bio?.valor && (
+          <span className="text-xs text-violet-200 tabular-nums whitespace-nowrap hidden xl:inline"
+            title={`${fmtR$(data.bio.valor)} em ${data.bio.nfs} NF são venda da Biomedical `
+              + 'faturada pela MSB. Conta no faturamento e não entra na meta de Vascular, '
+              + 'Uro nem RealClosure — que são as três que somadas formam esta meta.'}>
+            inclui {fmtR$(data.bio.valor)} Bio
+          </span>
+        )}
 
         {data.ritmo && (
           <span className={`text-xs font-semibold whitespace-nowrap ${COR_RITMO[data.ritmo.status]}`}>
