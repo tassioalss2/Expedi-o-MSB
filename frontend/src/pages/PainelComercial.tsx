@@ -342,7 +342,6 @@ export function PainelComercial() {
       case 'frete_todos': return fat.filter(r => r.valor_frete > 0)
       case 'frete_ressarcido': return fat.filter(r => r.tipo_frete === 'CIF_COM_VALOR' && r.valor_frete > 0)
       case 'frete_proprio': return fat.filter(r => r.tipo_frete === 'CIF_SEM_VALOR' && r.valor_frete > 0)
-      case 'todos': return fatComDev
       default: return fat
     }
   }
@@ -493,7 +492,13 @@ export function PainelComercial() {
                 <p className="text-xs text-gray-400">{format(mesFinanceiro, 'MMMM/yyyy', { locale: ptBR })}</p>
               </div>
             </div>
-            <span className="text-xs text-gray-400">{financeiro?.qtd_nfs || 0} NF(s)</span>
+            {/* A contagem do cabeçalho é a do número grande logo abaixo —
+                VENDAS. Antes era a de vendas + transfer: dois totais
+                diferentes a dois centímetros um do outro, sem nada dizendo
+                que eram coisas distintas (225 no topo, 224 embaixo). */}
+            <span className="text-xs text-gray-400">
+              {financeiro?.outras_vendas?.qtd_nfs || 0} NF(s)
+            </span>
           </div>
           <div
             onClick={() => setDetalheFin({ categoria: 'outras', titulo: 'Vendas' })}
@@ -504,10 +509,30 @@ export function PainelComercial() {
             <p className="text-3xl font-bold text-green-600 leading-tight">
               R$ {Number(financeiro?.outras_vendas_liquido?.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </p>
+            {/* A conta inteira de VENDAS, em duas linhas e nesta ordem: bruto,
+                o que voltou, e o líquido lá em cima. Antes a devolução morava
+                num bloco abaixo, junto com a devolução de transfer price, e
+                era preciso saber a diferença entre as duas para ler o número
+                certo. Aqui só entra o que saiu de venda. */}
             <p className="text-xs text-gray-400 mt-0.5">
-              bruto: R$ {Number(financeiro?.outras_vendas?.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              <span className="text-gray-300"> · {financeiro?.outras_vendas?.qtd_nfs || 0} NF</span>
+              bruto R$ {Number(financeiro?.outras_vendas?.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </p>
+            {(financeiro?.devolucoes?.qtd_nfs || 0) > 0 && (
+              // `stopPropagation` porque esta linha mora DENTRO do bloco de
+              // vendas: sem ele o clique subiria e abriria a lista de vendas,
+              // que é a pergunta que ela não está fazendo.
+              <p
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setDetalheFin({ categoria: 'devolucoes', titulo: 'Devoluções de venda' })
+                }}
+                title="Ver as NFs de devolução de venda"
+                className="text-xs text-rose-600 mt-0.5 inline-block hover:underline"
+              >
+                devolução −{fmtR$(Math.abs(Number(financeiro?.devolucoes?.faturamento_sem_frete || 0)))}
+                <span className="text-gray-400"> · {financeiro?.devolucoes?.qtd_nfs} NF</span>
+              </p>
+            )}
           </div>
           {/* O pedaço que não passou pelo kanban — hoje o comunicado de uso da
               licitação, faturado direto no D365. Dizer de onde veio evita a
@@ -521,85 +546,45 @@ export function PainelComercial() {
           )}
           {financeiro && (
             <div className="mt-3 pt-3 border-t border-gray-100 space-y-2">
-              {(financeiro.devolucoes?.qtd_nfs || 0) > 0 && (
+              {/* Daqui para baixo, nada é faturamento da MSB. O rótulo diz isso
+                  uma vez, em vez de cada linha ter de se explicar — e a linha
+                  "Total (Vendas + Transfer)" saiu: ela somava duas devoluções
+                  de naturezas diferentes num número só, e era de onde vinha a
+                  pergunta "a devolução é 87k ou 99k?". */}
+              <p className="text-[11px] uppercase tracking-wide text-gray-400 font-semibold">
+                Fora do faturamento
+              </p>
+              {(financeiro.transfer_price?.qtd_nfs || 0) > 0 && (
                 <div
-                  onClick={() => setDetalheFin({ categoria: 'devolucoes', titulo: 'Devoluções' })}
+                  onClick={() => setDetalheFin({ categoria: 'transfer', titulo: 'Transfer Price (Biomedical)' })}
                   className="flex items-start justify-between cursor-pointer rounded-lg -mx-1 px-1 py-1 hover:bg-gray-50 transition-colors"
                 >
                   <span className="flex items-center gap-1.5 text-xs text-gray-500 pt-0.5">
-                    <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
-                    Devoluções
-                    <span className="text-gray-300">· {financeiro.devolucoes?.qtd_nfs || 0} NF</span>
+                    <span className="w-2 h-2 rounded-full bg-purple-500 inline-block" />
+                    Transfer Price (Biomedical)
+                    <span className="text-gray-300">· {financeiro.transfer_price?.qtd_nfs || 0} NF</span>
                   </span>
                   <span className="text-right">
-                    <span className="block text-sm font-semibold text-red-600">
-                      R$ {Number(financeiro.devolucoes?.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    <span className="block text-sm font-semibold text-purple-700">
+                      {fmtR$(Number(financeiro.transfer_price_liquido?.faturamento_sem_frete || 0))}
                     </span>
-                    <span className="block text-[11px] text-gray-400">já descontado do líquido</span>
+                    {/* A conta do transfer fechada dentro do próprio bloco: o
+                        bruto e a devolução dele não se misturam com os de venda
+                        em lugar nenhum. */}
+                    {(financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0 && (
+                      <span className="block text-[11px] text-gray-400">
+                        {fmtR$(Number(financeiro.transfer_price?.faturamento_sem_frete || 0))} −{' '}
+                        <span className="text-rose-600">
+                          {fmtR$(Math.abs(Number(financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)))} devolvido
+                        </span>
+                      </span>
+                    )}
+                    <span className="block text-[11px] text-gray-400">
+                      repasse no grupo · não entra na meta
+                    </span>
                   </span>
                 </div>
               )}
-              <div
-                onClick={() => setDetalheFin({ categoria: 'transfer', titulo: 'Transfer Price (Biomedical)' })}
-                className="flex items-start justify-between cursor-pointer rounded-lg -mx-1 px-1 py-1 hover:bg-gray-50 transition-colors"
-              >
-                <span className="flex items-center gap-1.5 text-xs text-gray-500 pt-0.5">
-                  <span className="w-2 h-2 rounded-full bg-purple-500 inline-block" />
-                  Transfer Price (Biomedical)
-                  <span className="text-gray-300">· {financeiro.transfer_price?.qtd_nfs || 0} NF</span>
-                </span>
-                <span className="text-right">
-                  <span className="block text-sm font-semibold text-purple-700">
-                    R$ {Number(financeiro.transfer_price_liquido?.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span className="block text-[11px] text-gray-400">
-                    {(financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0
-                      ? `líquido de devolução · não entra na meta`
-                      : 'não entra na meta'}
-                  </span>
-                </span>
-              </div>
-              <div
-                onClick={() => setDetalheFin({ categoria: 'todos', titulo: 'Faturamento — todas as NFs' })}
-                className="flex items-center justify-between cursor-pointer rounded-lg -mx-1 px-1 py-1 hover:bg-gray-50 transition-colors"
-              >
-                <span className="text-xs text-gray-400">Total (Vendas + Transfer)</span>
-                {/* Os dois lados da mesma linha: o que saiu e o que ficou. Só o
-                    líquido deixava a conta pela metade — a devolução aparecia
-                    acima, mas não dava para ver de que total ela saiu. */}
-                <span className="text-right">
-                  <span className="block text-sm font-medium text-gray-500">
-                    R$ {Number(financeiro.faturamento_liquido?.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    <span className="text-[11px] text-gray-400 font-normal"> líquido</span>
-                  </span>
-                  <span className="block text-[11px] text-gray-400">
-                    bruto R$ {Number(financeiro.faturamento_sem_frete || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    {(financeiro.devolucoes?.qtd_nfs || 0) + (financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0 && (
-                      <span className="text-rose-600"
-                        title={(financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0
-                          ? `Devolução de venda: ${fmtR$(Math.abs(Number(financeiro.devolucoes?.faturamento_sem_frete || 0)))}`
-                            + ` em ${financeiro.devolucoes?.qtd_nfs} NF. Devolução de transfer price: `
-                            + `${fmtR$(Math.abs(Number(financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)))}`
-                            + ` em ${financeiro.devolucoes_transfer?.qtd_nfs} NF.`
-                          : undefined}>
-                        {' '}− {Math.abs(
-                          Number(financeiro.devolucoes?.faturamento_sem_frete || 0)
-                          + Number(financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)
-                        ).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} devolvido
-                        {/* Sem esta marca a soma das duas devoluções parecia
-                            uma só, e a do transfer price — que não saiu de
-                            venda nenhuma — passava por devolução de venda. */}
-                        {(financeiro.devolucoes_transfer?.qtd_nfs || 0) > 0 && (
-                          <span className="text-gray-400">
-                            {' '}(inclui {fmtR$(Math.abs(Number(
-                              financeiro.devolucoes_transfer?.faturamento_sem_frete || 0)))} de transfer)
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </div>
               <button
                 type="button"
                 onClick={() => setModalDevolucao(true)}
@@ -615,7 +600,11 @@ export function PainelComercial() {
               className="mt-3 pt-3 border-t border-dashed border-gray-200 cursor-pointer rounded-lg -mx-1 px-1 py-1 hover:bg-gray-50 transition-colors"
               title="NFs que passam pelo fluxo mas não são faturamento"
             >
-              <p className="text-[11px] text-gray-400 mb-1">Não entra no faturamento (bonif./amostra/consignado)</p>
+              {/* "Fora do faturamento" logo acima já abriu a seção. Este bloco
+                  diz o que o separa do transfer price: ali é receita que não é
+                  da MSB; aqui é NF que não é venda nenhuma. Duas frases quase
+                  iguais, uma embaixo da outra, confundiriam em vez de informar. */}
+              <p className="text-[11px] text-gray-400 mb-1">Saídas que não são venda</p>
               {financeiro.sem_faturamento.map((o: any) => (
                 <div key={o.tipo} className="flex items-center justify-between text-xs text-gray-500">
                   <span>{o.label} <span className="text-gray-300">· {o.qtd} NF</span></span>
