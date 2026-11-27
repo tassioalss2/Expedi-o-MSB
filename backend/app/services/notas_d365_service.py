@@ -1037,12 +1037,24 @@ def importar_base_itens(conteudo: bytes, nome_arquivo: str) -> dict:
                              "valor": round(abs(valor), 2), "linha": linha})
     por_nf = {nf: max(p, key=p.get) for nf, p in por_nf.items() if p}
 
-    notas = db.table("notas_d365").select(
-        "id, numero, chave_numero, cliente_nome, valor_total, valor_produtos, "
-        "tipo_operacao, linha, pedido_id, direcao, status").limit(20000).execute().data
+    # Paginado. `.limit(20000)` parecia ler o espelho inteiro e não lia: o
+    # PostgREST devolve no máximo 1000 linhas por requisição, então a partir da
+    # milésima nota o classificador simplesmente não enxergava o resto — calado,
+    # porque uma nota que ele nunca viu é indistinguível de uma que ele viu e
+    # não soube responder. Medido em 27/11/2026: o espelho tem 1.252 notas.
+    notas = []
+    for _pag in range(0, 100):
+        lote = db.table("notas_d365").select(
+            "id, numero, chave_numero, cliente_nome, valor_total, valor_produtos, "
+            "tipo_operacao, linha, pedido_id, direcao, status"
+        ).limit(1000).offset(len(notas)).execute().data
+        notas += lote
+        if len(lote) < 1000:
+            break
 
     por_numero, por_valor, ja_tinha, com_ov = 0, 0, 0, 0
     sem_resposta: list = []
+    a_gravar: dict = {}          # linha -> [ids], para gravar em lote no fim
     for n in notas:
         if n.get("linha"):
             ja_tinha += 1
@@ -1069,12 +1081,20 @@ def importar_base_itens(conteudo: bytes, nome_arquivo: str) -> dict:
                 sem_resposta.append({"nf": n.get("numero"), "cliente": n.get("cliente_nome"),
                                      "valor": round(valor_da_nota(n), 2)})
             continue
-        db.table("notas_d365").update({"linha": linha, "linha_ajustada": True})\
-            .eq("id", n["id"]).execute()
+        a_gravar.setdefault(linha, []).append(n["id"])
         if origem == "numero":
             por_numero += 1
         else:
             por_valor += 1
+
+    # Uma requisição por linha comercial, não uma por nota. Com o espelho
+    # crescendo toda semana, o laço anterior fazia a importação do BI durar
+    # mais a cada mês — e é ela que roda do navegador, com o tempo do gateway
+    # correndo. Três linhas são três chamadas; antes eram dezenas.
+    for linha, ids in a_gravar.items():
+        for i in range(0, len(ids), 100):
+            db.table("notas_d365").update({"linha": linha, "linha_ajustada": True})\
+                .in_("id", ids[i:i + 100]).execute()
 
     return {
         "arquivo": nome_arquivo,
