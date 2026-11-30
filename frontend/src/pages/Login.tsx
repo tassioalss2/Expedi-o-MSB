@@ -27,7 +27,19 @@ export function Login() {
       toast.success(`Bem-vindo, ${data.usuario?.nome?.split(' ')[0] || ''}`.trim())
       navigate('/', { replace: true })
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Email ou senha inválidos')
+      // Só 401 é credencial recusada. Qualquer outra coisa — servidor fora,
+      // banco pausado, rede caída — caía neste mesmo texto, e em 30/11/2026
+      // mandou procurar senha errada enquanto o projeto do Supabase estava
+      // pausado. Dizer "não consegui falar com o servidor" não conserta a
+      // queda, mas manda procurar no lugar certo.
+      const status = err?.response?.status
+      const detalhe = err?.response?.data?.detail
+      toast.error(
+        status === 401 ? (detalhe || 'Email ou senha inválidos')
+          : !err?.response ? 'Não consegui falar com o servidor. '
+              + 'Confira sua conexão — se persistir, o backend ou o banco pode estar fora do ar.'
+            : (detalhe || `O servidor respondeu com erro ${status}. Não é a sua senha.`),
+        { duration: 8000 })
     } finally {
       setLoading(false)
     }
